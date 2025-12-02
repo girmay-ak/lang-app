@@ -1,0 +1,468 @@
+HOW TO IMPLEMENT MAPBOX IN REACT NATIVE
+========================================
+
+OVERVIEW
+--------
+To use Mapbox in React Native (Expo), you need @rnmapbox/maps instead of mapbox-gl-js.
+The web version uses mapbox-gl-js, but React Native requires native modules.
+
+INSTALLATION STEPS
+------------------
+
+1. Install Dependencies
+-----------------------
+npm install @rnmapbox/maps
+
+OR
+
+npx expo install @rnmapbox/maps
+
+2. Configure Expo (app.json / app.config.js)
+--------------------------------------------
+{
+  "expo": {
+    "plugins": [
+      [
+        "@rnmapbox/maps",
+        {
+          "RNMapboxMapsDownloadToken": "YOUR_MAPBOX_SECRET_TOKEN"
+        }
+      ]
+    ]
+  }
+}
+
+Note: Use your SECRET token (sk.xxx) from Mapbox dashboard, not the public token (pk.xxx)
+
+3. Get Mapbox Token
+-------------------
+- Go to https://account.mapbox.com/
+- Create account or login
+- Go to "Access tokens"
+- Create a new token or use default public token (pk.xxx)
+- For plugins, you may need a secret token (sk.xxx) - generate under "Secret tokens"
+
+4. iOS Configuration (ios/)
+---------------------------
+Add to ios/Podfile:
+  pod 'RNMapbox', :path => '../node_modules/@rnmapbox/maps'
+
+Then run:
+  cd ios && pod install
+
+5. Android Configuration (android/)
+-----------------------------------
+In android/app/src/main/AndroidManifest.xml, add inside <application>:
+  <meta-data android:name="com.mapbox.AccessToken" android:value="YOUR_PUBLIC_TOKEN"/>
+
+BASIC IMPLEMENTATION
+--------------------
+
+1. Create Mapbox Service (services/mapbox.ts)
+---------------------------------------------
+import Mapbox from '@rnmapbox/maps';
+
+const MAPBOX_TOKEN = 'pk.eyJ1IjoiZ2lybWF5bmwyMSIsImEiOiJjbWgyODQ4ancxNDdqMmlxeTY2aHFkdDdqIn0.kx667AeRIVB9gDo42gLOHA';
+
+Mapbox.setAccessToken(MAPBOX_TOKEN);
+
+export { Mapbox };
+
+2. Basic Map Component (components/MapboxMap.tsx)
+--------------------------------------------------
+import React from 'react';
+import { View, StyleSheet } from 'react-native';
+import { Mapbox } from '../services/mapbox';
+
+interface MapboxMapProps {
+  userLocation?: { latitude: number; longitude: number };
+  users?: Array<{
+    id: string;
+    name: string;
+    latitude: number;
+    longitude: number;
+    image?: string;
+  }>;
+  onUserPress?: (user: any) => void;
+}
+
+export function MapboxMap({ userLocation, users = [], onUserPress }: MapboxMapProps) {
+  const initialCamera = {
+    centerCoordinate: userLocation 
+      ? [userLocation.longitude, userLocation.latitude]
+      : [4.3007, 52.0705], // The Hague default
+    zoomLevel: 13,
+    animationDuration: 1000,
+  };
+
+  return (
+    <View style={styles.container}>
+      <Mapbox.MapView
+        style={styles.map}
+        styleURL={Mapbox.StyleURL.Dark}
+        zoomEnabled={true}
+        scrollEnabled={true}
+        pitchEnabled={true}
+        rotateEnabled={false}
+      >
+        <Mapbox.Camera
+          defaultSettings={initialCamera}
+          centerCoordinate={
+            userLocation
+              ? [userLocation.longitude, userLocation.latitude]
+              : undefined
+          }
+        />
+
+        {/* Current user location */}
+        {userLocation && (
+          <Mapbox.PointAnnotation
+            id="current-user"
+            coordinate={[userLocation.longitude, userLocation.latitude]}
+          >
+            <View style={styles.currentUserMarker}>
+              <View style={styles.currentUserDot} />
+            </View>
+          </Mapbox.PointAnnotation>
+        )}
+
+        {/* Other users */}
+        {users.map((user) => (
+          <Mapbox.PointAnnotation
+            key={user.id}
+            id={`user-${user.id}`}
+            coordinate={[user.longitude, user.latitude]}
+            onSelected={() => onUserPress?.(user)}
+          >
+            <View style={styles.userMarker}>
+              {user.image ? (
+                <Image source={{ uri: user.image }} style={styles.avatar} />
+              ) : (
+                <View style={styles.avatarPlaceholder}>
+                  <Text style={styles.avatarInitial}>
+                    {user.name[0].toUpperCase()}
+                  </Text>
+                </View>
+              )}
+              <View style={styles.flagBadge}>
+                <Text>🇬🇧</Text>
+              </View>
+            </View>
+          </Mapbox.PointAnnotation>
+        ))}
+      </Mapbox.MapView>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+  },
+  map: {
+    flex: 1,
+  },
+  currentUserMarker: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: '#ffd93d',
+    borderWidth: 3,
+    borderColor: '#ffffff',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.3,
+    shadowRadius: 4,
+    elevation: 5,
+  },
+  currentUserDot: {
+    width: 12,
+    height: 12,
+    borderRadius: 6,
+    backgroundColor: '#ffffff',
+    position: 'absolute',
+    top: '50%',
+    left: '50%',
+    marginTop: -6,
+    marginLeft: -6,
+  },
+  userMarker: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    borderWidth: 3,
+    borderColor: '#ffffff',
+    overflow: 'hidden',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    elevation: 8,
+    position: 'relative',
+  },
+  avatar: {
+    width: '100%',
+    height: '100%',
+  },
+  avatarPlaceholder: {
+    width: '100%',
+    height: '100%',
+    backgroundColor: '#6366f1',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  avatarInitial: {
+    fontSize: 24,
+    fontWeight: 'bold',
+    color: '#ffffff',
+  },
+  flagBadge: {
+    position: 'absolute',
+    bottom: -4,
+    right: -4,
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: '#ffffff',
+    borderWidth: 2,
+    borderColor: '#1e293b',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+});
+
+ADVANCED FEATURES
+-----------------
+
+1. Custom Markers with Callouts
+--------------------------------
+<Mapbox.PointAnnotation
+  id={`user-${user.id}`}
+  coordinate={[user.longitude, user.latitude]}
+  onSelected={() => handleUserPress(user)}
+>
+  <View style={styles.customMarker}>
+    <Image source={{ uri: user.image }} style={styles.markerImage} />
+  </View>
+</Mapbox.PointAnnotation>
+
+2. Clustering (for many markers)
+--------------------------------
+Install: npm install @rnmapbox/maps-clustering
+
+import { ShapeSource, SymbolLayer, ClusterLayer } from '@rnmapbox/maps';
+
+<ShapeSource
+  id="users"
+  shape={{
+    type: 'FeatureCollection',
+    features: users.map(user => ({
+      type: 'Feature',
+      geometry: {
+        type: 'Point',
+        coordinates: [user.longitude, user.latitude],
+      },
+      properties: {
+        id: user.id,
+        name: user.name,
+      },
+    })),
+  }}
+  cluster
+  clusterRadius={50}
+  clusterMaxZoomLevel={14}
+>
+  <ClusterLayer id="clusters" />
+  <SymbolLayer
+    id="cluster-count"
+    style={{
+      textField: '{point_count}',
+      textSize: 16,
+      textColor: '#ffffff',
+    }}
+  />
+</ShapeSource>
+
+3. Camera Animation
+-------------------
+const cameraRef = useRef<Mapbox.Camera>(null);
+
+<Mapbox.Camera
+  ref={cameraRef}
+  zoomLevel={13}
+  centerCoordinate={[longitude, latitude]}
+  animationMode="flyTo"
+  animationDuration={2000}
+/>
+
+// To animate programmatically:
+cameraRef.current?.flyTo([longitude, latitude], 1000);
+
+4. Style Switching
+------------------
+const [mapStyle, setMapStyle] = useState(Mapbox.StyleURL.Dark);
+
+<Mapbox.MapView
+  styleURL={mapStyle}
+  // ... other props
+/>
+
+// Available styles:
+// Mapbox.StyleURL.Street
+// Mapbox.StyleURL.Dark
+// Mapbox.StyleURL.Light
+// Mapbox.StyleURL.Outdoors
+// Mapbox.StyleURL.Satellite
+// Mapbox.StyleURL.SatelliteStreet
+// Or custom: 'mapbox://styles/yourusername/styleid'
+
+5. User Location Tracking
+-------------------------
+<Mapbox.UserLocation
+  visible={true}
+  showsUserHeadingIndicator={true}
+  androidRenderMode="normal"
+/>
+
+6. Regions and Bounds
+---------------------
+<Mapbox.Camera
+  bounds={{
+    ne: [eastLongitude, northLatitude],
+    sw: [westLongitude, southLatitude],
+  }}
+  animationDuration={1000}
+/>
+
+INTEGRATION WITH YOUR EXISTING CODE
+------------------------------------
+
+Replace WebView Mapbox implementation in MapScreen.tsx:
+
+1. Import the service:
+   import { Mapbox } from '../services/mapbox';
+
+2. Replace WebView section with:
+   <MapboxMap
+     userLocation={userLocation ? {
+       latitude: userLocation.latitude,
+       longitude: userLocation.longitude,
+     } : undefined}
+     users={availableUsers.map(user => ({
+       id: user.id,
+       name: user.name,
+       latitude: user.lat,
+       longitude: user.lng,
+       image: user.image,
+     }))}
+     onUserPress={handleUserPreview}
+   />
+
+PERFORMANCE OPTIMIZATIONS
+-------------------------
+
+1. Use ShapeSource for many markers (better than individual PointAnnotations)
+2. Enable clustering for >100 markers
+3. Use shouldRasterizeIOS and renderToHardwareTextureAndroid for complex markers
+4. Debounce camera updates when user is dragging
+5. Only render visible markers (viewport filtering)
+
+TROUBLESHOOTING
+---------------
+
+1. Map not showing:
+   - Check token is set correctly
+   - Verify plugin configuration in app.json
+   - Run: npx expo prebuild (for bare workflow)
+   - For iOS: pod install in ios/ directory
+
+2. Build errors:
+   - Clear cache: npx expo start -c
+   - Delete node_modules and reinstall
+   - For iOS: pod deintegrate && pod install
+
+3. Marker not clickable:
+   - Ensure parent View has proper dimensions
+   - Check z-index / elevation
+   - Verify onSelected handler is set
+
+4. Performance issues:
+   - Reduce number of markers
+   - Use clustering
+   - Optimize marker component rendering
+
+ALTERNATIVE: Keep WebView (Current Implementation)
+---------------------------------------------------
+Your current WebView approach works but has limitations:
+- Slower performance
+- Limited native gestures
+- Battery drain
+- Less smooth animations
+
+The native @rnmapbox/maps provides:
+- Native performance
+- Better battery life
+- Smooth animations
+- Full native gesture support
+- Offline maps support (premium)
+
+MIGRATION FROM react-native-maps
+---------------------------------
+If you're currently using react-native-maps:
+
+1. @rnmapbox/maps has similar API but different component names
+2. Camera control is different (uses Camera component)
+3. Markers use PointAnnotation instead of Marker
+4. MapView is similar but styleURL instead of mapType
+
+EXAMPLE COMPLETE COMPONENT
+---------------------------
+import React, { useRef } from 'react';
+import { View, StyleSheet, Image, Text } from 'react-native';
+import Mapbox from '@rnmapbox/maps';
+
+Mapbox.setAccessToken('pk.eyJ1IjoiZ2lybWF5bmwyMSIsImEiOiJjbWgyODQ4ancxNDdqMmlxeTY2aHFkdDdqIn0.kx667AeRIVB9gDo42gLOHA');
+
+export function MapScreen() {
+  const cameraRef = useRef<Mapbox.Camera>(null);
+  
+  const center = [4.3007, 52.0705]; // The Hague
+
+  return (
+    <View style={styles.container}>
+      <Mapbox.MapView
+        style={styles.map}
+        styleURL={Mapbox.StyleURL.Dark}
+        zoomEnabled={true}
+        scrollEnabled={true}
+      >
+        <Mapbox.Camera
+          ref={cameraRef}
+          defaultSettings={{
+            centerCoordinate: center,
+            zoomLevel: 13,
+          }}
+        />
+
+        <Mapbox.UserLocation visible={true} />
+
+        {/* Add your markers here */}
+      </Mapbox.MapView>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1 },
+  map: { flex: 1 },
+});
+
+FINAL NOTES
+-----------
+- Always use your Mapbox token (pk.xxx for public, sk.xxx for secret/plugins)
+- For production, store token in environment variables
+- Consider Mapbox pricing: Free tier includes 50,000 loads/month
+- Native maps work better than WebView for mobile apps
+- Test on both iOS and Android devices (simulators may have issues)
+
+
